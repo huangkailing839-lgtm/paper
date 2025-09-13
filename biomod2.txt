@@ -1,0 +1,327 @@
+library("biomod2")
+library("xgboost")
+library("tidyverse")
+library("tidyterra")
+library("raster")
+library("tmap")
+library("gridExtra")
+library("sf")
+library("terra")
+library("factoextra")
+library("ggfortify")
+library("ade4")
+library("ggcor")
+library("sjmisc")
+library("flextable")
+library("xlsx")
+library("magrittr")
+setwd("G:/paper4/bio1/2")
+allModels <- c('ANN', 'CTA', 'FDA', 'GAM', 'GBM', 'GLM', 'MARS',  
+               'MAXNET', 'RF', 'RFd','SRE', 'XGBOOST')
+ANNopt <- list(size = 5, decay = 0.1, trace = FALSE, rang = 0.1, maxit = 200)
+
+CTAopt <- list(control = list(xval = 5, minbucket = 5, minsplit = 5, cp = 0.001, maxdepth = 10), cost = NULL)
+
+FDAopt <- list(method = "mars")
+
+GAMopt <- list(method = "GCV.Cp", control = list(epsilon = 1e-06, trace = FALSE, maxit = 100))
+
+GBMopt <- list(n.trees = 2500, interaction.depth = 7, n.minobsinnode = 5, shrinkage = 0.001, cv.folds = 3, keep.data = FALSE, n.cores = 1)
+
+GLMopt <- list(mustart = 0.5, control = glm.control(maxit = 50))
+
+MARSopt <- list(ncross = 0, nk = NULL, penalty = 2, thresh = 0.001, nprune = NULL, pmethod = "backward")
+
+MAXENTopt <- list(path_to_maxent.jar = "G:/paper4/bio1/maxent.jar")
+MAXNETopt = list(#path_to_maxent.jar = "F:/G/maxent.jar",
+  memory_allocated = 8192,
+  initial_heap_size = "default",
+  max_heap_size = "default",
+  background_data_dir = "default",
+  visible = FALSE, 
+  linear = TRUE,     
+　quadratic = TRUE,
+  product = FALSE,  
+  threshold = FALSE,
+  hinge = FALSE,   
+  lq2lqptthreshold = 80,
+  l2lqthreshold = 10,
+  hingethreshold = 15,
+  beta_threshold = -1,
+  beta_categorical = -1,
+  beta_lqp = -1,
+  beta_hinge = -1,
+  betamultiplier = 2,
+  defaultprevalence = 0.5)
+RFopt <- list(ntree = 500, mtry = 2, sampsize = NULL, nodesize = 5, maxnodes = NULL)
+RFdopt <- list(type = "classification", ntree = 500, mtry = 2, strata = factor(c(0, 1)), sampsize = NULL, nodesize = 5, maxnodes = NULL)
+SREopt <- list(do.extrem = TRUE)
+XGBOOSTopt <- list(params = list(max_depth = 2, eta = 1), nthread = 2, nrounds = 4, objective = "binary:logistic")
+create_model_params <- function(opt) {
+  list(
+    '_allData_allRun' = opt,
+    '_PA1_allRun' = opt,
+    '_PA2_allRun' = opt,
+    '_PA3_allRun' = opt,
+    '_PA4_allRun' = opt,
+    '_PA5_allRun' = opt,
+    '_PA6_allRun' = opt,
+    '_PA7_allRun' = opt,
+    '_PA8_allRun' = opt,
+    '_PA9_allRun' = opt,
+    '_PA10_allRun' = opt
+  )
+}
+
+user.ANN <- create_model_params(ANNopt)
+CTAopt <- list(
+  method = "class",     
+  cost = NULL,            
+  control = list(xval = 5) 
+)
+user.CTA <- create_model_params(CTAopt)
+user.FDA <- create_model_params(FDAopt)
+user.GAM <- create_model_params(GAMopt)
+user.GBM <- create_model_params(GBMopt)
+user.GLM <- create_model_params(GLMopt)
+user.MARS <- create_model_params(MARSopt)
+user.MAXENT <- create_model_params(MAXENTopt)
+user.RF <- create_model_params(RFopt)
+user.RFd <- create_model_params(RFdopt)
+user.SRE <- create_model_params(SREopt)
+user.XGBOOST <- create_model_params(XGBOOSTopt)
+user.val <- list(
+  'ANN.binary.nnet.nnet' = user.ANN,
+  'CTA.binary.rpart.rpart' = user.CTA,
+  'FDA.binary.mda.fda' = user.FDA,
+  'GAM.binary.mgcv.gam' = user.GAM,
+  'GBM.binary.gbm.gbm' = user.GBM,
+  'GLM.binary.stats.glm' = user.GLM,
+  'MARS.binary.earth.earth' = user.MARS,
+  'MAXENT.binary.MAXENT.MAXENT' = user.MAXENT,
+  'RF.binary.randomForest.randomForest' = user.RF,
+  'RFd.binary.randomForest.randomForest' = user.RFd,
+  'SRE.binary.biomod2.bm_SRE' = user.SRE,
+  'XGBOOST.binary.xgboost.xgboost' = user.XGBOOST
+)
+
+species <- read.csv("G:/paper4/bio1/point.csv")
+head(species)
+env <- list.files("G:/paper4/bio1/Current.asc",  
+                  pattern = ".asc$", full.names = TRUE) %>% stack()
+env
+
+rast_env <- rast(env) 
+species <- species  
+library(ggplot2)
+library(tidyterra)
+ggplot() +
+  geom_spatraster(data = rast_env) + 
+  geom_point(data = species, aes(x = longitude, y = latitude), size = 1, color = "pink") +   facet_wrap(~lyr) +  
+  scale_fill_whitebox_c(palette = "muted", na.value = "white") + 
+  theme_light() +  
+  theme(
+    axis.text.x = element_text(angle = 90, hjust = 1) 
+env
+
+
+
+ps_abs <- 
+  BIOMOD_FormatingData(expl.var = env,
+                       resp.var  = species["Krascheninnikovia.compacta"], 
+                       resp.xy   = species[, c("longitude", "latitude")], 
+                       resp.name = "Krascheninnikovia.compacta",
+                       PA.nb.rep = 3,           
+                       PA.nb.absences =10000      
+                       PA.strategy = "random" )   
+ps_abs
+str(ps_abs)
+pa_indices_PA1 <- which(ps_abs@PA.table$PA1)
+pa_indices_PA2 <- which(ps_abs@PA.table$PA2)
+pseudo_absences_PA1 <- ps_abs@coord[pa_indices_PA1, ]
+pseudo_absences_PA2 <- ps_abs@coord[pa_indices_PA2, ]
+pseudo_absences_list <- list(
+  PA1 = pseudo_absences_PA1,PA2 = pseudo_absences_PA2)
+write.csv(pseudo_absences_list, "G:/paper4/bio1/result/ps_abs.csv", row.names = FALSE)
+
+plot(ps_abs) 
+save(ps_abs,file = "ps_abs.Rdata")
+load("ps_abs.Rdata") 
+
+model_one <- 
+  BIOMOD_Modeling(bm.format = ps_abs,#BIOMOD_FormatingData的对象
+                  modeling.id = 'AllModels',
+                
+                  models = c('ANN', 'CTA', 'FDA', 'GAM', 'GBM', 'GLM', 'MARS',  
+                             'MAXNET', 'RF', 'RFd','SRE', 'XGBOOST'),
+                  CV.strategy = 'random',
+                  CV.nb.rep   = 10,
+                  CV.perc     = 0.75,
+                  metric.eval = c('KAPPA','TSS','ROC'),
+                  weights = NULL,
+                  prevalence=0.5,
+                  var.import  = 3)
+#model_one
+#slotNames(model_one)
+#str(model_one)
+
+scores_one <- get_evaluations(model_one) %>%
+  as.data.frame.array()
+file_path <- "G:/paper4/bio1/result/scores_one(单一模型精度).csv"
+write.csv(scores_one, file = file_path, row.names = FALSE)   
+
+var.imp_one <- get_variables_importance(model_one) %>%
+  as.data.frame.array() 
+file_path <- "G:/paper4/bio1/result/var.imp_one(环境因子变化).csv"
+write.csv(var.imp_one, file = file_path, row.names = FALSE)
+
+ROC_TSS <- bm_PlotEvalMean(
+  bm.out = model_one,
+  dataset = "calibration",  
+   metric.eval = c("ROC","TSS"),  
+  xlim = c(0,1), 
+  ylim = c(0,1)) 
+ROC_TSS_data <- ROC_TSS$tab
+new_col_names <- c("MODEL", "ROC", "TSS", "ROCsd","TSSsd") 
+write.csv(ROC_TSS_data,"G:/paper4/bio1/result/ROC_TSS1.csv", row.names = FALSE)
+new_col_names <- c("MODEL", "KAPPA", "TSS", "KAPPAsd","TSSsd")  
+names(ROC_TSS_data) <- new_col_names
+
+#print(ROC_TSS_data[, c("MODEL", "KAPPA", "KAPPA_CV", "TSS", "TSS_CV")])
+
+write.csv(ROC_TSS_data, "G:/paper4/bio1/result/ROC_TSS.csv", row.names = FALSE)
+#ROC和KAPPA
+#ROC_KAPPA <- bm_PlotEvalMean(
+#  bm.out = model_one,
+#  dataset = "calibration", 
+#calibration、validation、evaluation
+#  metric.eval = c("ROC","KAPPA"),  
+#  xlim = c(0,1), 
+#  ylim = c(0,1)) 
+
+algo_algo <-  bm_PlotEvalBoxplot(
+                    bm.out = model_one,
+                    dataset = "calibration",#calibration, validation, evaluation
+                    group.by = c('algo', 'algo'))
+algo_run <- bm_PlotEvalBoxplot(
+             bm.out = model_one, 
+             dataset = "calibration",#calibration, validation, evaluation
+             group.by = c('algo', 'run'))
+group.by = c('1', '2', '3')
+expl.var_algo_algo <- bm_PlotVarImpBoxplot(
+  bm.out = model_one, 
+  group.by = c('expl.var', 'algo', 'algo'))
+expl.var_algo_run <- bm_PlotVarImpBoxplot( 
+                      bm.out = model_one, 
+                      group.by = c('expl.var', 'algo', 'run'))
+algo_expl.var_run <- bm_PlotVarImpBoxplot(
+                      bm.out = model_one, 
+                      group.by = c('algo', 'expl.var', 'run'))
+algo_run_expl.var <- bm_PlotVarImpBoxplot(
+                      bm.out = model_one, 
+                      group.by = c('algo', 'run', 'expl.var'))
+run_algo_expl.var <- bm_PlotVarImpBoxplot(
+                      bm.out = model_one, 
+                      group.by = c('run', 'algo', 'expl.var'))
+Resp_Plot_2D <- 
+  bm_PlotResponseCurves(
+    bm.out = model_one,
+    models.chosen = "all",
+    new.env = get_formal_data(model_one, "expl.var"),
+    show.variables = get_formal_data(model_one, "expl.var.names"),
+    data_species = get_formal_data(model_one, 'resp.var'),
+    fixed.var = "median",
+    do.bivariate = FALSE,
+    do.plot = TRUE,
+    legend = TRUE,
+    do.progress = TRUE)
+print(Resp_Plot_2D)
+print(Resp_Plot_2D$tab)
+write.csv(Resp_Plot_2D$tab, "G:/paper4/bio1/result/response.csv", row.names = FALSE)
+Response.mean   <-  bm_PlotResponseCurves(bm.out = model_one,
+                    models.chosen = get_built_models(model_one)[c(1:3, 12:14)],
+                    fixed.var = 'mean')
+Response.median <-  bm_PlotResponseCurves(bm.out = model_one,
+                    models.chosen = get_built_models(model_one)[c(1:3, 12:14)],
+                    fixed.var = 'median')
+Response.min    <-  bm_PlotResponseCurves(bm.out = model_one,
+                    models.chosen = get_built_models(model_one)[c(1:3, 12:14)],
+                      fixed.var = 'min')
+Response.max    <-  bm_PlotResponseCurves(bm.out = model_one,
+                    models.chosen = get_built_models(model_one)[3],
+                    fixed.var = 'max')
+
+model_EM <- BIOMOD_EnsembleModeling(
+  bm.mod = model_one,  models.chosen = 'all',
+  em.by   = 'all',
+  em.algo = c('EMmean', 'EMcv', 'EMci', 'EMmedian', 'EMca', 'EMwmean'),
+  metric.select = c('TSS','ROC'),
+  metric.select.thresh = c(0.7,0.8),
+  metric.eval = c('TSS', 'ROC','KAPPA'),
+  var.import = 3,
+  EMci.alpha = 0.05,
+  EMwmean.decay = 'proportional')
+scores_EM <- get_evaluations(model_EM) %>%
+  as.data.frame.array()
+write.csv(scores_EM, file = "G:/paper4/bio1/result/scores_EM.csv", row.names = FALSE) 
+get_built_models(model_EM)
+print(selected_models)
+var.imp_EMe <- get_variables_importance(model_EM) %>%
+  as.data.frame.array()
+write.csv(var.imp_EMe, file = "G:/paper4/bio1/result/var.imp_EMe.csv", row.names = FALSE)
+Resp_Plot_EM <- 
+  bm_PlotResponseCurves(
+    bm.out = model_EM,
+    models.chosen = "all",
+    new.env = get_formal_data(model_one, "expl.var"),
+    show.variables = get_formal_data(model_one, "expl.var.names"),
+    data_species = get_formal_data(model_one, 'resp.var'),
+    fixed.var = "median",
+    do.bivariate = FALSE,
+    do.plot = TRUE,
+    legend = TRUE,
+    do.progress = TRUE)
+write.csv(Resp_Plot_EM$tab, "G:/paper4/bio1/result/response_EM.csv", row.names = FALSE)
+
+current_one <-
+  BIOMOD_Projection(bm.mod = model_one,#BIOMOD_Modeling()的对象
+                    new.env = env,
+                    proj.name = "current",
+                    #binary.meth = "TSS",
+                    output.format = ".tif",
+                    keep.in.memory = FALSE,
+                    do.stack = FALSE)
+current_EM <- 
+  BIOMOD_EnsembleForecasting(
+　　bm.em = model_EM, 
+    proj.name = 'current_EM1',
+    bm.proj = current_one,
+    output.format = ".tif",
+    keep.in.memory = FALSE,
+    do.stack = FALSE  )
+
+# library(parallel)
+# cl <- makeCluster(detectCores() - 1)  
+# clusterExport(cl, c("model_EM", "current_one"))
+# parLapply(cl, ...) 
+# stopCluster(cl)    
+# #plot(current_EM)
+env_2040_2060rcp26 <- list.files("G:/paper4/bio1/rcp2650asc",
+                                  pattern = ".asc$", full.names = TRUE) %>%
+  stack()
+ 
+one_2040_2060rcp26<- BIOMOD_Projection(bm.mod = model_one,
+                                       new.env <- env_2040_2060rcp26,  
+                                       proj.name = "2040_2060rcp26",
+                                         binary.meth = "TSS",
+                                         output.format = ".tif",
+                                         keep.in.memory = FALSE,
+                                         do.stack = FALSE)
+EM_2040_2060ssp126 <- BIOMOD_EnsembleForecasting(bm.em = model_EM,
+                                                 proj.name = '2040_2060rcp26EM',
+                                                 bm.proj = one_2040_2060rcp26,
+                                                 metric.binary = "TSS",
+                                                 output.format = ".tif",
+                                                 keep.in.memory = FALSE,
+                                                 do.stack = FALSE  )
+#-------------------------------------------------------------------------------------------------------------
