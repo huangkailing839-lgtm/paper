@@ -1,0 +1,120 @@
+#Grid Search and 10-Fold Cross-Validation
+rm(list=ls())
+library(shapviz)
+library(xgboost)
+library(caret)
+library(pROC)
+library(tibble)
+library(ROCit)
+library(ggplot2)
+library(data.table)
+library(ggprism)
+data <- read.csv("F:/paper.csv")
+head(data)
+
+set.seed(123)
+inTrain <- createDataPartition(y = data[, target_col], p = 0.7, list = FALSE)
+traindata <- data[inTrain, ]
+testdata <- data[-inTrain, ]
+
+
+grid <- expand.grid(
+  nrounds = c(75, 100, 150),
+  colsample_bytree = 1,
+  min_child_weight = 1,
+  eta = c(0.01, 0.1, 0.3),
+  gamma = c(0.5, 0.25, 0.1),
+  subsample = 0.5,
+  max_depth = c(2, 3, 4)
+)
+
+cntrl <- trainControl(
+  method = "cv",
+  number = 10,
+  verboseIter = FALSE,
+  returnData = FALSE,
+  returnResamp = "final"
+)
+
+set.seed(123)
+train.xgb <- train(
+  x = traindata[, 1:10],         
+  y = traindata[, target_col],    
+  trControl = cntrl,
+  tuneGrid = grid,
+  method = "xgbTree"
+)
+
+cat("\n Best Hyperparameter Combination£º\n")
+print(train.xgb$bestTune)
+
+best_params <- train.xgb$bestTune
+
+if (is.factor(traindata[, target_col]) || 
+    all(traindata[, target_col] %in% c(0, 1))) {
+  objective_type <- "binary:logistic"
+  eval_metric <- "logloss"
+} else {
+  objective_type <- "reg:squarederror"
+  eval_metric <- "rmse"
+}
+
+final_model <- xgboost(
+  data = as.matrix(traindata[, 1:10]),
+  label = traindata[, target_col],
+  nrounds = best_params$nrounds,
+  max_depth = best_params$max_depth,
+  eta = best_params$eta,
+  gamma = best_params$gamma,
+  colsample_bytree = best_params$colsample_bytree,
+  min_child_weight = best_params$min_child_weight,
+  subsample = best_params$subsample,
+  objective = objective_type,
+  eval_metric = eval_metric,
+  verbose = 0
+)
+
+train_pred <- predict(final_model, as.matrix(traindata[, 1:10]))
+
+if (objective_type == "binary:logistic") {
+  train_auc <- auc(response = traindata[, target_col], 
+                   predictor = train_pred)
+  train_pred_label <- ifelse(train_pred > 0.5, 1, 0)
+  train_acc <- mean(train_pred_label == traindata[, target_col])
+    
+} else {
+  train_mse <- mean((traindata[, target_col] - train_pred)^2)
+  train_rmse <- sqrt(train_mse)
+  train_mae <- mean(abs(traindata[, target_col] - train_pred))
+  train_r2 <- 1 - sum((traindata[, target_col] - train_pred)^2) / 
+                  sum((traindata[, target_col] - mean(traindata[, target_col]))^2)
+}
+
+test_pred <- predict(final_model, as.matrix(testdata[, 1:10]))
+
+if (objective_type == "binary:logistic") {
+  test_auc <- auc(response = testdata[, target_col], 
+                  predictor = test_pred)
+  test_pred_label <- ifelse(test_pred > 0.5, 1, 0)
+  test_acc <- mean(test_pred_label == testdata[, target_col])
+  conf_matrix <- table(Predicted = test_pred_label, 
+                       Actual = testdata[, target_col])
+    print(conf_matrix)
+
+  roc_test <- roc(testdata[, target_col], test_pred)  
+} else {
+  test_mse <- mean((testdata[, target_col] - test_pred)^2)
+  test_rmse <- sqrt(test_mse)
+  test_mae <- mean(abs(testdata[, target_col] - test_pred))
+  test_r2 <- 1 - sum((testdata[, target_col] - test_pred)^2) / 
+                 sum((testdata[, target_col] - mean(testdata[, target_col]))^2)  
+  plot_df <- data.frame(
+    Actual = testdata[, target_col],
+    Predicted = test_pred
+  )
+  
+  ggplot(plot_df, aes(x = Actual, y = Predicted)) +
+    geom_point(alpha = 0.6) +
+    geom_abline(slope = 1, intercept = 0, color = "red", linetype = "dashed") +
+
+}

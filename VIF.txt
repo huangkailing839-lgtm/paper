@@ -1,0 +1,7 @@
+#VIF
+library(readxl)
+library(car)
+data <- read_excel("G:/today.xls")
+model <- lm(T_CLAY~ bio4+bio2+bio1+bio12+bio17+T_ESP+T_ECE+T_CEC_SOIL+T_STLT,data = data)
+vif_result <- vif(model)
+print(vif_result)

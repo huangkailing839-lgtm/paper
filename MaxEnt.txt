@@ -1,0 +1,175 @@
+#MaxEnt
+packageVersion("ENMeval")
+library(dismo)     
+library(ENMeval)    
+library(raster)     
+library(sp)         
+library(sf)         
+library(dplyr)
+library(ggplot2)
+
+
+setwd("F:/paper/Maxent")
+#BIO_files <- list.files(pattern = "*\\.asc", full.names = TRUE)
+
+BIO_files <- list.files(pattern = "*.asc", full.names = TRUE)
+BIO <- stack(BIO_files)  
+Irb <- read.csv("point1.csv", header = T)
+
+thin <- function(x) {
+  cells <- cellFromXY(BIO[[1]], x)  
+  dups <- duplicated(cells) 
+  res <- x[!dups, ] 
+  cat("Number of occs before thinning:", nrow(x), "\n")
+  cat("Number of occs after thinning:", nrow(res), "\n")
+  return(res)
+}
+
+occs <- thin(Irb[,3:2])  
+colnames(occs) <- c("x","y")  
+
+files <- dir(pattern = "*.asc")
+clim <- stack(files)
+#clim <- stack(files[c(3,12)])  
+bg <- dismo::randomPoints(clim, n =700) %>% as.data.frame() 
+clim_terra <- terra::rast(clim)
+colnames(occs)
+colnames(bg) 
+result <- ENMevaluate(
+  occs = occs,            
+  envs =clim_terra,             
+ bg = bg,                
+  partitions = "jackknife",   
+  tune.args = list(       
+    fc = c("L","H","LQ","LQH","LQHP","LQHPT"),  
+    rm = seq(0.5, 4, 0.5)
+  ),
+  algorithm = 'maxent.jar'  
+)
+
+plot.dat <- result@results %>% as.data.frame() 
+pdf('delta_AICc.pdf', width = 6, height = 4)
+#print(delta_AICc)
+ggplot(plot.dat, aes(x = rm, y = delta.AICc, group = fc, color = fc)) +
+  geom_line(size = 0.8) +  
+  geom_point(size = 1.2) + 
+  labs(
+  x = "Regularization multiplier",  
+      y = "delta.AICc value",           
+    color = "Feature class"         
+  ) +
+  facet_wrap(~"delta.AICc") +  
+  theme_bw() +  
+  theme(
+    text = element_text(family = "serif"),  
+    axis.ticks.length = unit(0.25, "lines"),  
+    axis.ticks = element_line(colour = "black", size = 0.6),  
+    axis.text.x = element_text(size = 12, colour = "black"),  
+    axis.text.y = element_text(size = 12, colour = "black"),  
+    axis.title.y = element_text(size = 14),  
+  axis.title.x = element_text(size = 14), 
+   legend.position = "right",  
+    legend.title = element_text(size = 14),  
+    legend.text = element_text(size = 12, color = "black"),  
+    legend.key.size = unit(0.8, "lines"),  
+    legend.background = element_rect(fill = "transparent"),  
+    strip.text = element_text(size = 14),  
+    panel.grid.minor = element_blank(),  
+    plot.background = element_rect(fill = "white"),  
+    plot.margin = unit(c(2, 2, 2, 2), "mm") 
+  ) +
+  scale_color_brewer(palette = "Set1") 
+dev.off()
+pdf('auc.diff.avg.pdf', width = 6, height = 4)
+ggplot(plot.dat, aes(x = rm, y = auc.diff.avg, group = fc, color = fc)) +
+  geom_line(size = 0.8) +  
+  geom_point(size = 1.2) +
+  labs(
+    x = "Regularization multiplier",  
+    y = "auc.diff.avg",              
+    color = "Feature class"          
+  ) +
+  facet_wrap(~"auc.diff.avg") +  
+  theme_bw() +  
+  theme(
+    text = element_text(family = "serif"),  
+    axis.ticks.length = unit(0.25, "lines"),  
+    axis.ticks = element_line(colour = "black", size = 0.6),  
+    axis.text.x = element_text(size = 12, colour = "black"),  
+    axis.text.y = element_text(size = 12, colour = "black"),  
+    axis.title.y = element_text(size = 14), 
+  axis.title.x = element_text(size = 14),  
+    legend.position = "right",  
+    legend.title = element_text(size = 14),  
+    legend.text = element_text(size = 12, color = "black"),  
+    legend.key.size = unit(0.8, "lines"),  
+    legend.background = element_rect(fill = "transparent"),  
+    strip.text = element_text(size = 14),  
+    panel.grid.minor = element_blank(),  
+    plot.background = element_rect(fill = "white"),  
+    plot.margin = unit(c(2, 2, 2, 2), "mm")  
+  ) +
+  scale_color_brewer(palette = "Set1") 
+dev.off()
+pdf('AICc.pdf', width = 6, height = 4)
+ggplot(plot.dat, aes(x = rm, y = AICc, group = fc, color = fc)) +
+  geom_line(size = 0.8) +  
+  geom_point(size = 1.2) + 
+  labs(
+    x = "Regularization multiplier",  
+  y = "AICc",                   
+  color = "Feature class"         
+  ) +
+  facet_wrap(~"AICc") +  
+  theme_bw() + 
+  theme(
+    text = element_text(family = "serif"),  
+    axis.ticks.length = unit(0.25, "lines"),  
+    axis.ticks = element_line(colour = "black", size = 0.6),  
+    axis.text.x = element_text(size = 12, colour = "black"),  
+    axis.text.y = element_text(size = 12, colour = "black"),  
+    axis.title.y = element_text(size = 14), 
+    axis.title.x = element_text(size = 14),  
+    legend.position = "right",  
+  legend.title = element_text(size = 14),  
+      legend.text = element_text(size = 12, color = "black"),  
+    legend.key.size = unit(0.8, "lines"),  
+    legend.background = element_rect(fill = "transparent"), 
+    strip.text = element_text(size = 14),  
+    panel.grid.minor = element_blank(),  
+    plot.background = element_rect(fill = "white"),  
+    plot.margin = unit(c(2, 2, 2, 2), "mm")  
+  ) +
+  scale_color_brewer(palette = "Set1")  
+dev.off()
+pdf('or.10p.avg.pdf', width = 6, height = 4)
+ggplot(plot.dat, aes(x = rm, y = or.10p.avg, group = fc, color = fc)) +
+  geom_line(size = 0.8) +  
+  geom_point(size = 1.2) + 
+  labs(
+    x = "Regularization multiplier",  
+    y = "or.10p.avg",               
+    color = "Feature class"         
+  ) +
+  facet_wrap(~"or.10p.avg") +  
+  theme_bw() +  
+  theme(
+    text = element_text(family = "serif"), 
+    axis.ticks.length = unit(0.25, "lines"),  
+    axis.ticks = element_line(colour = "black", size = 0.6),  
+    axis.text.x = element_text(size = 12, colour = "black"),  
+    axis.text.y = element_text(size = 12, colour = "black"),  
+  axis.title.y = element_text(size = 14),  
+  axis.title.x = element_text(size = 14),  
+    legend.position = "right",  
+    legend.title = element_text(size = 14), 
+    legend.text = element_text(size = 12, color = "black"),  
+    legend.key.size = unit(0.8, "lines"),  
+    legend.background = element_rect(fill = "transparent"),  
+    strip.text = element_text(size = 14),  
+    panel.grid.minor = element_blank(),  
+    plot.background = element_rect(fill = "white"),  
+    plot.margin = unit(c(2, 2, 2, 2), "mm")  
+  ) +
+  scale_color_brewer(palette = "Set1") 
+dev.off()

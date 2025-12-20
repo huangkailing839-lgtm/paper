@@ -1,0 +1,101 @@
+#XGboosst-SHAP   
+library(xgboost)   
+library(caret)      
+library(Metrics)    
+library(tibble)    
+library(dplyr)      
+library(ggplot2)   
+library(shapviz) 
+library(lattice)
+
+data <- read.csv('F:/paper/XGBOOST.csv', header = TRUE, check.names = FALSE)
+head(data)
+set.seed(123)
+
+train_idx  <- createDataPartition(y = data$FD, p = 0.7, list = FALSE)
+train_df   <- data[train_idx, ]
+test_df    <- data[-train_idx, ]
+
+features   <- setdiff(names(train_df), 'FD')
+
+xgb_model <- xgboost(
+  data      = as.matrix(train_df[, features]),
+  label     = train_df$FD,
+  max_depth = 10,
+  eta       = 0.1,
+  nthread   = 2,
+  nrounds   = 200,
+  gamma     = 0.1,
+  colsample_bytree = 0.8,
+  min_child_weight = 1,
+  subsample = 0.7,
+  objective = 'reg:squarederror',
+  verbose   = 1
+)
+
+train_df <- train_df %>%
+  mutate(prediction = predict(xgb_model, as.matrix(.[, features])))
+
+
+library(Metrics)
+rmse_val <- rmse(train_df$FD, train_df$prediction)
+mae_val  <- mae(train_df$FD, train_df$prediction)
+
+rss <- sum((train_df$prediction - train_df$FD)^2)
+tss <- sum((train_df$FD - mean(train_df$FD))^2)
+r2  <- 1 - rss / tss
+
+cat('text RMSE =', round(rmse_val, 4), '\n')
+cat('test MAE  =', round(mae_val,  4), '\n')
+cat('test Rý   =', round(r2,  4), '\n')
+n <- nrow(train_df)  
+k <- 18 
+adj_r2 <- 1 - (1 - r2) * (n - 1) / (n - k - 1) 
+rmse_test <- rmse(test_df$FD, test_df$prediction)  
+mae_test  <- mae(test_df$FD, test_df$prediction)   
+rss_test <- sum((test_df$prediction - test_df$FD)^2)  
+tss_test <- sum((test_df$FD - mean(test_df$FD))^2)   
+r2_test  <- 1 - rss_test / tss_test                   
+ggplot(train_df, aes(x = FD, y = prediction)) +
+  geom_point(alpha = 0.6, color = 'steelblue') +   
+  geom_abline(slope = 1, intercept = 0,             
+              linetype = 'dashed', color = 'red') +
+  labs(
+    title = 'train:predict vs ture',
+    x     = 'ture FD',
+    y     = 'train FD'
+  ) +
+  theme_minimal()
+
+#--------------------------------------------------
+shap_obj <- shapviz(
+  object = xgb_model,
+  X_pred = as.matrix(train_df[, features])
+)
+
+sv_waterfall(shap_obj, row_id = 10)
+
+sv_force(shap_obj,     row_id = 1)
+
+sv_importance(shap_obj, kind = 'beeswarm') +
+  theme_bw() 
+sv_importance(shap_obj) +
+  theme_bw()
+p <- sv_importance(shap_obj) + theme_bw()
+build_data <- ggplot2::ggplot_build(p)  
+importance_df <- build_data$data[[1]]  
+importance_result <- data.frame(
+  feature = importance_df$x, 
+  importance_score = importance_df$y  
+)
+importance_result <- importance_result[order(-importance_result$importance_score), ]
+print(importance_result)
+
+sv_dependence(
+  shap_obj,
+  v = 'bio1',       
+  alpha = 0.5,        
+  size = 1.5        
+) +
+  geom_smooth(method = 'loess', se = FALSE, color = 'blue') +
+  theme_bw()
